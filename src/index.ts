@@ -96,6 +96,7 @@ api.get('/scalar', async (c, next) => {
 });
 
 const app = new Hono();
+app.get('/', (c) => c.html(renderHomePortalHtml()));
 app.route('/', api);
 
 // Manejo global de rutas no encontradas
