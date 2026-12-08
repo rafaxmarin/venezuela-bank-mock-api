@@ -1,3 +1,4 @@
+import { Hono } from 'hono';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { apiReference } from '@scalar/hono-api-reference';
 import { cors } from 'hono/cors';
@@ -13,9 +14,9 @@ import { accountsRoutes } from './features/mock-accounts/accounts.routes.js';
 import { getStorageMode } from './features/mock-accounts/accounts.service.js';
 import { v1Routes } from './features/unified-v1/v1.routes.js';
 
-const app = new OpenAPIHono().basePath('/api');
+const api = new OpenAPIHono().basePath('/api');
 
-app.use(
+api.use(
   '*',
   cors({
     origin: '*',
@@ -28,7 +29,7 @@ app.use(
   }),
 );
 
-app.get('/health', (c) => {
+api.get('/health', (c) => {
   return c.json({
     ok: true,
     service: 'venezuela-bank-mock-api',
@@ -38,14 +39,14 @@ app.get('/health', (c) => {
 });
 
 // Rutas por feature
-app.route('/', accountsRoutes);
-app.route('/', mercantilRoutes);
-app.route('/', banescoRoutes);
-app.route('/', bdvRoutes);
-app.route('/', v1Routes);
+api.route('/', accountsRoutes);
+api.route('/', mercantilRoutes);
+api.route('/', banescoRoutes);
+api.route('/', bdvRoutes);
+api.route('/', v1Routes);
 
 // Especificación OpenAPI 3.1
-app.doc('/openapi.json', {
+api.doc('/openapi.json', {
   openapi: '3.1.0',
   info: {
     title: 'Venezuela Bank Mock API (Mercantil, Banesco & BDV)',
@@ -62,11 +63,11 @@ app.doc('/openapi.json', {
 });
 
 // Página principal con modal selector de APIs
-app.get('/', (c) => c.html(renderHomePortalHtml()));
+api.get('/', (c) => c.html(renderHomePortalHtml()));
 
 // Documentación principal Swagger UI con tema Banco Mercantil + modal selector
-app.get('/docs', mercantilSwaggerMiddleware);
-app.get('/swagger', mercantilSwaggerMiddleware);
+api.get('/docs', mercantilSwaggerMiddleware);
+api.get('/swagger', mercantilSwaggerMiddleware);
 
 // Interfaz alternativa en Scalar + botón/modal selector de APIs
 const scalarHandler = apiReference({
@@ -77,7 +78,7 @@ const scalarHandler = apiReference({
   },
 });
 
-app.get('/scalar', async (c, next) => {
+api.get('/scalar', async (c, next) => {
   const scalarRes = await scalarHandler(c, next);
   if (!scalarRes) {
     return c.text('No se pudo renderizar Scalar UI', 500);
@@ -93,6 +94,9 @@ app.get('/scalar', async (c, next) => {
   );
   return c.html(injected);
 });
+
+const app = new Hono();
+app.route('/', api);
 
 // Manejo global de rutas no encontradas
 app.notFound((c) => {
