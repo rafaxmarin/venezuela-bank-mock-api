@@ -1,0 +1,33 @@
+{
+  "name": "venezuela-bank-mock-api",
+  "version": "1.0.0",
+  "description": "API bancaria de pruebas (Mock Server) serverless para bancos venezolanos (Mercantil y Banesco) con Hono, Zod OpenAPI, Scalar y Appwrite.",
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/server.js",
+    "setup:appwrite": "tsx scripts/setup-appwrite.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@hono/swagger-ui": "^0.6.3",
+    "@hono/zod-openapi": "^0.18.3",
+    "@scalar/hono-api-reference": "^0.5.171",
+    "dotenv": "^16.4.7",
+    "hono": "^4.6.16",
+    "node-appwrite": "^33.0.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
