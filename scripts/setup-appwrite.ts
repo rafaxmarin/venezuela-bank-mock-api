@@ -1,6 +1,7 @@
 import 'dotenv/config';
-import { AppwriteException, Client, Databases } from 'node-appwrite';
+import { AppwriteException, Client, Databases, Query } from 'node-appwrite';
 import { INITIAL_MOCK_ACCOUNTS } from '../src/features/mock-accounts/accounts.data.js';
+import { INITIAL_MOCK_TRANSACTIONS } from '../src/features/mock-accounts/transactions.data.js';
 
 function getRequiredEnv(name: string): string {
   const value = process.env[name]?.trim();
@@ -218,6 +219,45 @@ async function main() {
   ];
   console.log(`Esperando a que Appwrite active los atributos de '${txCollectionId}'...`);
   await waitForAttributes(databases, databaseId, txCollectionId, allTxKeys);
+
+  const existingTxDocs = await databases.listDocuments(databaseId, txCollectionId, [
+    Query.limit(100),
+  ]);
+  const existingTxDocIds = new Set(existingTxDocs.documents.map((doc) => doc.$id));
+  let insertedTxCount = 0;
+
+  for (const tx of INITIAL_MOCK_TRANSACTIONS) {
+    if (!existingTxDocIds.has(tx.id)) {
+      await databases.createDocument(databaseId, txCollectionId, tx.id, {
+        bancoCodigo: tx.bancoCodigo,
+        tipo: tx.tipo,
+        trxType: tx.trxType,
+        paymentMethod: tx.paymentMethod,
+        paymentReference: tx.paymentReference,
+        authorizationCode: tx.authorizationCode,
+        invoiceNumber: tx.invoiceNumber,
+        cedula: tx.cedula,
+        telefono: tx.telefono,
+        originMobileNumber: tx.originMobileNumber,
+        cardNumberMasked: tx.cardNumberMasked,
+        accountNumberMasked: tx.accountNumberMasked,
+        currency: tx.currency,
+        amount: tx.amount,
+        balanceBefore: tx.balanceBefore,
+        balanceAfter: tx.balanceAfter,
+        trxStatus: tx.trxStatus,
+        trxDate: tx.trxDate,
+        processingDate: tx.processingDate,
+      });
+      insertedTxCount++;
+    }
+  }
+
+  console.log(
+    insertedTxCount > 0
+      ? `Se insertaron ${insertedTxCount} transacción(es) de prueba. Total semilla: ${INITIAL_MOCK_TRANSACTIONS.length}.`
+      : `Todas las ${INITIAL_MOCK_TRANSACTIONS.length} transacciones de prueba ya estaban registradas.`,
+  );
 
   console.log('¡Appwrite configurado correctamente!');
 }

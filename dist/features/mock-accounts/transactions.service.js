@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Client, Databases, ID, Query } from 'node-appwrite';
-const memoryTransactions = [];
+import { INITIAL_MOCK_TRANSACTIONS } from './transactions.data.js';
+const memoryTransactions = INITIAL_MOCK_TRANSACTIONS.map((tx) => ({ ...tx }));
 function getAppwriteTxConfig() {
     const endpoint = process.env.APPWRITE_ENDPOINT?.trim();
     const projectId = process.env.APPWRITE_PROJECT_ID?.trim();

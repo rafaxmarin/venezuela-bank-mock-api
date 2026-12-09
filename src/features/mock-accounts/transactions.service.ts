@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Client, Databases, ID, Query, type Models } from 'node-appwrite';
+import { INITIAL_MOCK_TRANSACTIONS } from './transactions.data.js';
 
 export type TransactionKind =
   | 'c2p'
@@ -80,7 +81,9 @@ interface AppwriteTxConfig {
 
 type AppwriteTransactionDoc = Models.Document & Omit<MockTransaction, 'id'>;
 
-const memoryTransactions: MockTransaction[] = [];
+const memoryTransactions: MockTransaction[] = INITIAL_MOCK_TRANSACTIONS.map(
+  (tx) => ({ ...tx }),
+);
 
 function getAppwriteTxConfig(): AppwriteTxConfig | null {
   const endpoint = process.env.APPWRITE_ENDPOINT?.trim();
