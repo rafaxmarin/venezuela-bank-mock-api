@@ -1,97 +1,125 @@
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
 import { decryptMercantil, encryptMercantil } from './mercantil.crypto.js';
-import { MercantilC2PRequestSchema, MercantilC2PSuccessResponseSchema, MercantilEncryptToolRequestSchema, MercantilEncryptToolResponseSchema, MercantilErrorResponseSchema, MercantilHeadersSchema, MercantilSearchRequestSchema, MercantilSearchSuccessResponseSchema, } from './mercantil.schema.js';
-import { processMercantilC2P, searchMercantilMobilePayment, validateMercantilClientId, } from './mercantil.service.js';
-const c2pRoute = createRoute({
-    method: 'post',
-    path: '/mercantil-banco/sandbox/v1/payment/c2p',
-    tags: ['Banco Mercantil (0105)'],
-    summary: 'Ejecutar pago móvil C2P (Mercantil)',
-    description: 'Simula el endpoint oficial de cobro C2P de Banco Mercantil. Soporta campos sensibles cifrados en AES-128-ECB Base64 o en texto plano.',
-    request: {
-        headers: MercantilHeadersSchema,
-        body: {
-            content: {
-                'application/json': {
-                    schema: MercantilC2PRequestSchema,
+import { MercantilC2PRequestSchema, MercantilC2PSuccessResponseSchema, MercantilCardPayRequestSchema, MercantilCardPaySuccessResponseSchema, MercantilCardSearchRequestSchema, MercantilCardSearchSuccessResponseSchema, MercantilEncryptToolRequestSchema, MercantilEncryptToolResponseSchema, MercantilErrorResponseSchema, MercantilGetAuthRequestSchema, MercantilGetAuthSuccessResponseSchema, MercantilHeadersSchema, MercantilScpRequestSchema, MercantilScpSuccessResponseSchema, MercantilSearchRequestSchema, MercantilSearchSuccessResponseSchema, MercantilTransferSearchRequestSchema, MercantilTransferSearchSuccessResponseSchema, } from './mercantil.schema.js';
+import { processMercantilC2P, processMercantilCardPay, processMercantilGetAuth, processMercantilScp, searchMercantilCardPayments, searchMercantilMobilePayment, searchMercantilTransfers, validateMercantilClientId, } from './mercantil.service.js';
+const MERCANTIL_TAG = ['Banco Mercantil (0105)'];
+function buildMercantilPostRoute(opts) {
+    return createRoute({
+        method: 'post',
+        path: opts.path,
+        tags: MERCANTIL_TAG,
+        summary: opts.summary,
+        description: opts.description,
+        request: {
+            headers: MercantilHeadersSchema,
+            body: {
+                content: {
+                    'application/json': {
+                        schema: opts.requestSchema,
+                    },
                 },
             },
         },
-    },
-    responses: {
-        200: {
-            description: 'Transacción C2P aprobada y saldo debitado',
-            content: {
-                'application/json': { schema: MercantilC2PSuccessResponseSchema },
+        responses: {
+            200: {
+                description: opts.successDescription,
+                content: { 'application/json': { schema: opts.successSchema } },
+            },
+            ...(opts.includeWriteErrors
+                ? {
+                    400: {
+                        description: 'Fondos insuficientes (51) o error de validación',
+                        content: {
+                            'application/json': { schema: MercantilErrorResponseSchema },
+                        },
+                    },
+                    403: {
+                        description: 'Cuenta bloqueada o restringida (62)',
+                        content: {
+                            'application/json': { schema: MercantilErrorResponseSchema },
+                        },
+                    },
+                }
+                : {}),
+            401: {
+                description: 'X-IBM-Client-Id inválido o ausente',
+                content: {
+                    'application/json': { schema: MercantilErrorResponseSchema },
+                },
+            },
+            404: {
+                description: 'Cliente o transacción no encontrada (14)',
+                content: {
+                    'application/json': { schema: MercantilErrorResponseSchema },
+                },
             },
         },
-        400: {
-            description: 'Fondos insuficientes (51) o error de validación',
-            content: {
-                'application/json': { schema: MercantilErrorResponseSchema },
-            },
-        },
-        401: {
-            description: 'X-IBM-Client-Id inválido o ausente',
-            content: {
-                'application/json': { schema: MercantilErrorResponseSchema },
-            },
-        },
-        403: {
-            description: 'Cuenta bloqueada o restringida (62)',
-            content: {
-                'application/json': { schema: MercantilErrorResponseSchema },
-            },
-        },
-        404: {
-            description: 'Cliente no encontrado (14)',
-            content: {
-                'application/json': { schema: MercantilErrorResponseSchema },
-            },
-        },
-    },
+    });
+}
+const scpRoute = buildMercantilPostRoute({
+    path: '/mercantil-banco/sandbox/v1/mobile-payment/scp',
+    summary: 'Solicitud de Clave de Pago (SCP)',
+    description: 'Simula /mobile-payment/scp de Banco Mercantil para generar una clave temporal OTP previa al pago C2P.',
+    requestSchema: MercantilScpRequestSchema,
+    successSchema: MercantilScpSuccessResponseSchema,
+    successDescription: 'Clave de pago generada correctamente',
+    includeWriteErrors: true,
 });
-const searchRoute = createRoute({
-    method: 'post',
+const c2pRoute = buildMercantilPostRoute({
+    path: '/mercantil-banco/sandbox/v1/payment/c2p',
+    summary: 'Ejecutar pago móvil C2P, vuelto o anulación (Mercantil)',
+    description: 'Simula /payment/c2p de Banco Mercantil. Soporta trx_type: compra (débito), vuelto (abono P2P) y anulacion (reverso por payment_reference).',
+    requestSchema: MercantilC2PRequestSchema,
+    successSchema: MercantilC2PSuccessResponseSchema,
+    successDescription: 'Transacción C2P/P2P procesada y registrada en Appwrite/Memoria',
+    includeWriteErrors: true,
+});
+const searchRoute = buildMercantilPostRoute({
     path: '/mercantil-banco/sandbox/v1/mobile-payment/search',
-    tags: ['Banco Mercantil (0105)'],
     summary: 'Buscar / validar pago móvil (Mercantil)',
-    description: 'Simula la búsqueda de transacciones de pago móvil en el sandbox de Banco Mercantil.',
-    request: {
-        headers: MercantilHeadersSchema,
-        body: {
-            content: {
-                'application/json': {
-                    schema: MercantilSearchRequestSchema,
-                },
-            },
-        },
-    },
-    responses: {
-        200: {
-            description: 'Resultado de búsqueda encontrado',
-            content: {
-                'application/json': { schema: MercantilSearchSuccessResponseSchema },
-            },
-        },
-        401: {
-            description: 'X-IBM-Client-Id inválido',
-            content: {
-                'application/json': { schema: MercantilErrorResponseSchema },
-            },
-        },
-        404: {
-            description: 'Transacción o cliente no encontrado (14)',
-            content: {
-                'application/json': { schema: MercantilErrorResponseSchema },
-            },
-        },
-    },
+    description: 'Simula /mobile-payment/search de Banco Mercantil consultando las transacciones C2P/P2P registradas.',
+    requestSchema: MercantilSearchRequestSchema,
+    successSchema: MercantilSearchSuccessResponseSchema,
+    successDescription: 'Resultado de búsqueda encontrado',
+});
+const getAuthRoute = buildMercantilPostRoute({
+    path: '/mercantil-banco/sandbox/v1/payment/getauth',
+    summary: 'Solicitar autenticación para pago con tarjeta (GetAuth)',
+    description: 'Simula /payment/getauth de Banco Mercantil (trx_type: solaut) para obtener autorización/OTP antes de pagar con TDD.',
+    requestSchema: MercantilGetAuthRequestSchema,
+    successSchema: MercantilGetAuthSuccessResponseSchema,
+    successDescription: 'Autenticación generada correctamente',
+    includeWriteErrors: true,
+});
+const cardPayRoute = buildMercantilPostRoute({
+    path: '/mercantil-banco/sandbox/v1/payment/pay',
+    summary: 'Ejecutar pago con tarjeta de débito (TDD) o crédito (TDC)',
+    description: 'Simula /payment/pay de Banco Mercantil para pagos con TDD o TDC con débito real de saldo y registro de transacción.',
+    requestSchema: MercantilCardPayRequestSchema,
+    successSchema: MercantilCardPaySuccessResponseSchema,
+    successDescription: 'Pago con tarjeta aprobado y saldo debitado',
+    includeWriteErrors: true,
+});
+const cardSearchRoute = buildMercantilPostRoute({
+    path: '/mercantil-banco/sandbox/v1/payment/search',
+    summary: 'Buscar pagos con tarjetas (td-search)',
+    description: 'Simula /payment/search de Banco Mercantil para consultar transacciones TDD/TDC registradas.',
+    requestSchema: MercantilCardSearchRequestSchema,
+    successSchema: MercantilCardSearchSuccessResponseSchema,
+    successDescription: 'Resultados de búsqueda de pagos con tarjeta',
+});
+const transferSearchRoute = buildMercantilPostRoute({
+    path: '/mercantil-banco/sandbox/v1/payment/transfer-search',
+    summary: 'Buscar transferencias recibidas (transfer-search)',
+    description: 'Simula /payment/transfer-search de Banco Mercantil utilizando el formato exacto camelCase del playground oficial.',
+    requestSchema: MercantilTransferSearchRequestSchema,
+    successSchema: MercantilTransferSearchSuccessResponseSchema,
+    successDescription: 'Resultados de búsqueda de transferencias',
 });
 const encryptToolRoute = createRoute({
     method: 'post',
     path: '/mercantil-banco/sandbox/tools/encrypt',
-    tags: ['Banco Mercantil (0105)'],
+    tags: MERCANTIL_TAG,
     summary: 'Herramienta AES-128-ECB Base64 (apimercantil)',
     description: 'Cifra o descifra cadenas usando exactamente el algoritmo de apimercantil (AES-128-ECB + PKCS5Padding + SHA-256[:16]).',
     request: {
@@ -113,42 +141,51 @@ const encryptToolRoute = createRoute({
     },
 });
 export const mercantilRoutes = new OpenAPIHono();
-mercantilRoutes.openapi(c2pRoute, async (c) => {
-    const headers = c.req.valid('header');
-    if (!validateMercantilClientId(headers['x-ibm-client-id'])) {
-        return c.json({
-            processing_date: new Date().toISOString(),
-            error_list: [
-                {
-                    error_code: '01',
-                    description: 'X-IBM-Client-Id inválido o no autorizado',
-                },
-            ],
-        }, 401);
+async function handleMercantilPost(clientId, body, handler) {
+    if (!validateMercantilClientId(clientId)) {
+        return {
+            status: 401,
+            body: {
+                processing_date: new Date().toISOString(),
+                error_list: [
+                    {
+                        error_code: '01',
+                        description: 'X-IBM-Client-Id inválido o no autorizado',
+                    },
+                ],
+            },
+        };
     }
-    const body = c.req.valid('json');
-    const result = await processMercantilC2P(body);
-    return c.json(result.body, result.httpStatus);
+    const result = await handler(body);
+    return { status: result.httpStatus, body: result.body };
+}
+mercantilRoutes.openapi(scpRoute, async (c) => {
+    const res = await handleMercantilPost(c.req.valid('header')['x-ibm-client-id'], c.req.valid('json'), processMercantilScp);
+    return c.json(res.body, res.status);
+});
+mercantilRoutes.openapi(c2pRoute, async (c) => {
+    const res = await handleMercantilPost(c.req.valid('header')['x-ibm-client-id'], c.req.valid('json'), processMercantilC2P);
+    return c.json(res.body, res.status);
 });
 mercantilRoutes.openapi(searchRoute, async (c) => {
-    const headers = c.req.valid('header');
-    if (!validateMercantilClientId(headers['x-ibm-client-id'])) {
-        return c.json({
-            processing_date: new Date().toISOString(),
-            error_list: [
-                {
-                    error_code: '01',
-                    description: 'X-IBM-Client-Id inválido o no autorizado',
-                },
-            ],
-        }, 401);
-    }
-    const body = c.req.valid('json');
-    const result = await searchMercantilMobilePayment(body);
-    if (result.httpStatus === 200) {
-        return c.json(result.body, 200);
-    }
-    return c.json(result.body, 404);
+    const res = await handleMercantilPost(c.req.valid('header')['x-ibm-client-id'], c.req.valid('json'), searchMercantilMobilePayment);
+    return c.json(res.body, res.status);
+});
+mercantilRoutes.openapi(getAuthRoute, async (c) => {
+    const res = await handleMercantilPost(c.req.valid('header')['x-ibm-client-id'], c.req.valid('json'), processMercantilGetAuth);
+    return c.json(res.body, res.status);
+});
+mercantilRoutes.openapi(cardPayRoute, async (c) => {
+    const res = await handleMercantilPost(c.req.valid('header')['x-ibm-client-id'], c.req.valid('json'), processMercantilCardPay);
+    return c.json(res.body, res.status);
+});
+mercantilRoutes.openapi(cardSearchRoute, async (c) => {
+    const res = await handleMercantilPost(c.req.valid('header')['x-ibm-client-id'], c.req.valid('json'), searchMercantilCardPayments);
+    return c.json(res.body, res.status);
+});
+mercantilRoutes.openapi(transferSearchRoute, async (c) => {
+    const res = await handleMercantilPost(c.req.valid('header')['x-ibm-client-id'], c.req.valid('json'), searchMercantilTransfers);
+    return c.json(res.body, res.status);
 });
 mercantilRoutes.openapi(encryptToolRoute, async (c) => {
     const { action, text, secret_key } = c.req.valid('json');

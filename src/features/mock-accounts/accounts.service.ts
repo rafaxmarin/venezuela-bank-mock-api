@@ -188,11 +188,12 @@ export async function findAccount(params: {
   return match ?? null;
 }
 
-export async function debitAccount(params: {
+async function applyBalanceChange(params: {
   bancoCodigo: string;
   cedula?: string;
   telefono?: string;
   amount: number;
+  mode: 'debit' | 'credit';
 }): Promise<DebitResult> {
   if (!Number.isFinite(params.amount) || params.amount <= 0) {
     return { ok: false, reason: 'INVALID_AMOUNT' };
@@ -212,14 +213,16 @@ export async function debitAccount(params: {
     return { ok: false, reason: 'BLOCKED', account };
   }
 
-  const debitValue = roundAmount(params.amount);
+  const delta = roundAmount(params.amount);
   const previousBalance = roundAmount(account.saldoActual);
 
-  if (previousBalance < debitValue) {
+  if (params.mode === 'debit' && previousBalance < delta) {
     return { ok: false, reason: 'INSUFFICIENT_FUNDS', account };
   }
 
-  const newBalance = roundAmount(previousBalance - debitValue);
+  const newBalance = roundAmount(
+    params.mode === 'debit' ? previousBalance - delta : previousBalance + delta,
+  );
   const updatedAccount: MockAccount = {
     ...account,
     saldoActual: newBalance,
@@ -252,6 +255,24 @@ export async function debitAccount(params: {
     previousBalance,
     newBalance,
   };
+}
+
+export async function debitAccount(params: {
+  bancoCodigo: string;
+  cedula?: string;
+  telefono?: string;
+  amount: number;
+}): Promise<DebitResult> {
+  return applyBalanceChange({ ...params, mode: 'debit' });
+}
+
+export async function creditAccount(params: {
+  bancoCodigo: string;
+  cedula?: string;
+  telefono?: string;
+  amount: number;
+}): Promise<DebitResult> {
+  return applyBalanceChange({ ...params, mode: 'credit' });
 }
 
 export async function resetAccounts(): Promise<MockAccount[]> {

@@ -141,6 +141,84 @@ async function main() {
       : `Todos los ${INITIAL_MOCK_ACCOUNTS.length} clientes de prueba ya estaban registrados.`,
   );
 
+  // Segunda colección: transacciones (historial para búsquedas y dashboard)
+  const txCollectionId =
+    process.env.APPWRITE_TRANSACTIONS_COLLECTION_ID?.trim() || 'transacciones';
+
+  let txExists = false;
+  try {
+    await databases.getCollection(databaseId, txCollectionId);
+    txExists = true;
+    console.log(`Colección '${txCollectionId}' ya existe.`);
+  } catch (err) {
+    if (err instanceof AppwriteException && err.code === 404) {
+      txExists = false;
+    } else {
+      throw err;
+    }
+  }
+
+  if (!txExists) {
+    console.log(`Creando colección '${txCollectionId}'...`);
+    await databases.createCollection(databaseId, txCollectionId, txCollectionId);
+  }
+
+  const existingTxAttrs = await databases.listAttributes(databaseId, txCollectionId);
+  const existingTxKeys = new Set(existingTxAttrs.attributes.map((a) => a.key));
+
+  const txStringAttributes: Array<{ key: string; size: number; required: boolean }> = [
+    { key: 'bancoCodigo', size: 10, required: true },
+    { key: 'tipo', size: 30, required: true },
+    { key: 'trxType', size: 30, required: true },
+    { key: 'paymentMethod', size: 20, required: true },
+    { key: 'paymentReference', size: 64, required: true },
+    { key: 'authorizationCode', size: 32, required: true },
+    { key: 'invoiceNumber', size: 64, required: false },
+    { key: 'cedula', size: 32, required: true },
+    { key: 'telefono', size: 32, required: false },
+    { key: 'originMobileNumber', size: 32, required: false },
+    { key: 'cardNumberMasked', size: 32, required: false },
+    { key: 'accountNumberMasked', size: 32, required: false },
+    { key: 'currency', size: 10, required: true },
+    { key: 'trxStatus', size: 20, required: true },
+    { key: 'trxDate', size: 20, required: true },
+    { key: 'processingDate', size: 40, required: true },
+  ];
+
+  const txFloatAttributes = ['amount', 'balanceBefore', 'balanceAfter'];
+
+  for (const attr of txStringAttributes) {
+    if (!existingTxKeys.has(attr.key)) {
+      console.log(`Creando atributo String '${attr.key}' en '${txCollectionId}'...`);
+      await databases.createStringAttribute(
+        databaseId,
+        txCollectionId,
+        attr.key,
+        attr.size,
+        attr.required,
+      );
+    }
+  }
+
+  for (const key of txFloatAttributes) {
+    if (!existingTxKeys.has(key)) {
+      console.log(`Creando atributo Float '${key}' en '${txCollectionId}'...`);
+      await databases.createFloatAttribute(
+        databaseId,
+        txCollectionId,
+        key,
+        true,
+      );
+    }
+  }
+
+  const allTxKeys = [
+    ...txStringAttributes.map((a) => a.key),
+    ...txFloatAttributes,
+  ];
+  console.log(`Esperando a que Appwrite active los atributos de '${txCollectionId}'...`);
+  await waitForAttributes(databases, databaseId, txCollectionId, allTxKeys);
+
   console.log('¡Appwrite configurado correctamente!');
 }
 

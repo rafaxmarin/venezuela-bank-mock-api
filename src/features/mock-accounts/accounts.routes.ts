@@ -4,6 +4,7 @@ import {
   listAccounts,
   resetAccounts,
 } from './accounts.service.js';
+import { queryTransactions } from './transactions.service.js';
 
 const MockAccountSchema = z.object({
   id: z.string().openapi({ example: 'mercantil-v12345678' }),
@@ -67,6 +68,67 @@ const resetAccountsRoute = createRoute({
   },
 });
 
+const MockTransactionSchema = z.object({
+  id: z.string(),
+  bancoCodigo: z.string(),
+  tipo: z.enum(['c2p', 'vuelto', 'anulacion', 'tdd', 'tdc', 'transferencia']),
+  trxType: z.string(),
+  paymentMethod: z.string(),
+  paymentReference: z.string(),
+  authorizationCode: z.string(),
+  invoiceNumber: z.string(),
+  cedula: z.string(),
+  telefono: z.string(),
+  originMobileNumber: z.string(),
+  cardNumberMasked: z.string(),
+  accountNumberMasked: z.string(),
+  currency: z.string(),
+  amount: z.number(),
+  balanceBefore: z.number(),
+  balanceAfter: z.number(),
+  trxStatus: z.enum(['approved', 'rejected', 'reversed']),
+  trxDate: z.string(),
+  processingDate: z.string(),
+});
+
+const TransactionsListResponseSchema = z.object({
+  storage: z.enum(['appwrite', 'memory']),
+  total: z.number(),
+  transacciones: z.array(MockTransactionSchema),
+});
+
+const listTransactionsRoute = createRoute({
+  method: 'get',
+  path: '/mock/transacciones',
+  tags: ['Clientes de Prueba'],
+  summary: 'Consultar historial de transacciones (Appwrite / Memoria)',
+  description:
+    'Permite consultar transacciones individuales o filtradas (por banco, tipo, referencia, cédula, teléfono, fecha o estado) para conciliación y dashboards.',
+  request: {
+    query: z.object({
+      bancoCodigo: z.string().optional(),
+      tipo: z
+        .enum(['c2p', 'vuelto', 'anulacion', 'tdd', 'tdc', 'transferencia'])
+        .optional(),
+      paymentReference: z.string().optional(),
+      cedula: z.string().optional(),
+      telefono: z.string().optional(),
+      trxDate: z.string().optional(),
+      trxStatus: z.enum(['approved', 'rejected', 'reversed']).optional(),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'Lista de transacciones registradas',
+      content: {
+        'application/json': {
+          schema: TransactionsListResponseSchema,
+        },
+      },
+    },
+  },
+});
+
 export const accountsRoutes = new OpenAPIHono();
 
 accountsRoutes.openapi(listAccountsRoute, async (c) => {
@@ -88,6 +150,19 @@ accountsRoutes.openapi(resetAccountsRoute, async (c) => {
       message: 'Saldos de prueba restaurados correctamente.',
       storage: getStorageMode(),
       clientes,
+    },
+    200,
+  );
+});
+
+accountsRoutes.openapi(listTransactionsRoute, async (c) => {
+  const query = c.req.valid('query');
+  const transacciones = await queryTransactions(query);
+  return c.json(
+    {
+      storage: getStorageMode(),
+      total: transacciones.length,
+      transacciones,
     },
     200,
   );
